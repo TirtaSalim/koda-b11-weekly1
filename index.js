@@ -34,11 +34,16 @@ let dashboard = {
   totalTransaksi: 0,
   totalPendapatan: 0,
   totalItemTerjual: 0,
+  totalDiskon: 0,
   riwayat: []
 };
 
+let minimalDiskon = 50000;
+let persenDiskon = 10;
+
 // ===================== APLIKASI =====================
 let app = {
+  // ---------- UTILITAS ----------
   garis() {
     console.log("=".repeat(46));
   },
@@ -47,34 +52,68 @@ let app = {
     return "Rp " + angka.toLocaleString("id-ID");
   },
 
-  cariMenu(id) {
-    for (let i = 0; i < menu.length; i++) {
-      if (menu[i].id === id) {
-        return menu[i];
+  
+  tanya(pertanyaan) {
+    return new Promise((resolve) => {
+      rl.question(pertanyaan, (jawaban) => {
+        resolve(jawaban.trim());
+      });
+    });
+  },
+
+
+  tunggu(ms) {
+    return new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
+  },
+
+
+  async inputAngka(pertanyaan, min) {
+    let angka;
+    let valid = false;
+
+    do {
+      let teks = await app.tanya(pertanyaan);
+      angka = Number(teks);
+      valid = teks !== "" && Number.isInteger(angka) && angka >= min;
+
+      if (!valid) {
+        console.log("Input tidak valid, masukkan angka bulat minimal " + min + ".");
       }
-    }
-    return null;
+    } while (!valid);
+
+    return angka;
   },
 
-  cariKeranjang(id) {
-    for (let i = 0; i < keranjang.length; i++) {
-      if (keranjang[i].id === id) {
-        return i;
-      }
-    }
-    return -1;
+  
+  hitungSubtotal() {
+    return keranjang.reduce((total, item) => total + item.harga * item.jumlah, 0);
   },
 
-  hitungTotal() {
-    let total = 0;
-    for (let i = 0; i < keranjang.length; i++) {
-      total += keranjang[i].harga * keranjang[i].jumlah;
+  hitungTagihan() {
+    let subtotal = app.hitungSubtotal();
+    let diskon = 0;
+
+    if (subtotal >= minimalDiskon) {
+      diskon = subtotal;
+      diskon *= persenDiskon;      
+      diskon /= 100;               
+      diskon = Math.round(diskon);
+
+      let sisa = diskon;
+      sisa %= 100;                 
+      diskon -= sisa;              
     }
-    return total;
+
+    let total = subtotal;
+    total -= diskon;
+
+    return { subtotal: subtotal, diskon: diskon, total: total };
   },
 
-  // ---------- MENU UTAMA ----------
-  menuUtama() {
+  // ---------- MENU UTAMA (DO WHILE + SWITCH CASE) ----------
+  tampilMenuUtama() {
     console.log("");
     app.garis();
     console.log("        RESTORAN GACOAN - MENU UTAMA");
@@ -87,33 +126,46 @@ let app = {
     console.log("6. Histori Transaksi");
     console.log("0. Keluar");
     app.garis();
-
-    rl.question("Pilih menu: ", (pilihan) => {
-      if (pilihan === "1") {
-        app.tampilDashboard();
-        app.menuUtama();
-      } else if (pilihan === "2") {
-        app.tampilMenu();
-        app.menuUtama();
-      } else if (pilihan === "3") {
-        app.pemesanan();
-      } else if (pilihan === "4") {
-        app.menuKeranjang();
-      } else if (pilihan === "5") {
-        app.pembayaran();
-      } else if (pilihan === "6") {
-        app.menuHistori();
-      } else if (pilihan === "0") {
-        console.log("Terima kasih, sampai jumpa di Gacoan!");
-        rl.close();
-      } else {
-        console.log("Pilihan tidak valid!");
-        app.menuUtama();
-      }
-    });
   },
 
-  // ---------- DASHBOARD ----------
+  async jalankan() {
+    let pilihan;
+
+    do {
+      app.tampilMenuUtama();
+      pilihan = await app.tanya("Pilih menu: ");
+
+      switch (pilihan) {
+        case "1":
+          app.tampilDashboard();
+          break;
+        case "2":
+          app.tampilMenu();
+          break;
+        case "3":
+          await app.pemesanan();
+          break;
+        case "4":
+          await app.menuKeranjang();
+          break;
+        case "5":
+          await app.pembayaran();
+          break;
+        case "6":
+          await app.menuHistori();
+          break;
+        case "0":
+          console.log("Terima kasih, sampai jumpa di Gacoan!");
+          break;
+        default:
+          console.log("Pilihan tidak valid!");
+      }
+    } while (pilihan !== "0");
+
+    rl.close();
+  },
+
+  
   tampilDashboard() {
     console.log("");
     app.garis();
@@ -121,94 +173,99 @@ let app = {
     app.garis();
     console.log("Total Transaksi    : " + dashboard.totalTransaksi);
     console.log("Total Item Terjual : " + dashboard.totalItemTerjual);
+    console.log("Total Diskon       : " + app.rupiah(dashboard.totalDiskon));
     console.log("Total Pendapatan   : " + app.rupiah(dashboard.totalPendapatan));
 
-    let terlaris = menu[0];
-    for (let i = 1; i < menu.length; i++) {
-      if (menu[i].terjual > terlaris.terjual) {
-        terlaris = menu[i];
-      }
-    }
-    if (terlaris.terjual > 0) {
-      console.log("Menu Terlaris      : " + terlaris.nama + " (" + terlaris.terjual + " porsi)");
-    } else {
-      console.log("Menu Terlaris      : -");
-    }
     console.log("");
-    console.log("Lihat detail transaksi di menu 6 (Histori Transaksi).");
+    console.log("Pendapatan per metode:");
+    let daftarMetode = ["Tunai", "QRIS", "Debit"];
+    daftarMetode.forEach((metode) => {
+      let daftar = dashboard.riwayat.filter((trx) => trx.metode === metode);
+      let jumlah = daftar.reduce((hasil, trx) => hasil + trx.total, 0);
+      console.log(
+        metode.padEnd(6, " ") + ": " + daftar.length + " transaksi | " + app.rupiah(jumlah)
+      );
+    });
+
+    console.log("");
+    let terlaris = menu
+      .filter((item) => item.terjual > 0)
+      .sort((a, b) => b.terjual - a.terjual)
+      .slice(0, 3);
+
+    if (terlaris.length === 0) {
+      console.log("Menu Terlaris : -");
+    } else {
+      let teks = terlaris
+        .map((item, index) => (index + 1) + ". " + item.nama + " (" + item.terjual + ")")
+        .join(", ");
+      console.log("Top 3 Menu Terlaris : " + teks);
+    }
   },
 
-  // ---------- TAMPILAN MENU ----------
+  
   tampilMenu() {
     console.log("");
     app.garis();
     console.log("               DAFTAR MENU");
     app.garis();
 
-    let kategoriSekarang = "";
-    menu.forEach((item) => {
-      if (item.kategori !== kategoriSekarang) {
-        kategoriSekarang = item.kategori;
-        console.log("--- " + kategoriSekarang + " ---");
-      }
-      console.log(item.id + ". " + item.nama + " - " + app.rupiah(item.harga));
+    let daftarKategori = ["Makanan", "Dimsum", "Minuman"];
+
+    daftarKategori.forEach((kategori) => {
+      console.log("--- " + kategori + " ---");
+      menu
+        .filter((item) => item.kategori === kategori)
+        .forEach((item) => {
+          console.log(
+            String(item.id).padStart(2, " ") + ". " +
+            item.nama.padEnd(20, " ") + app.rupiah(item.harga)
+          );
+        });
     });
   },
 
-  // ---------- PEMESANAN ----------
-  pemesanan() {
-    app.tampilMenu();
-    console.log("");
+  
+  async pemesanan() {
+    let lagi = "y";
 
-    rl.question("Masukkan nomor menu (0 = kembali): ", (inputId) => {
-      let id = Number(inputId);
+    do {
+      app.tampilMenu();
+      console.log("");
+
+      let id = await app.inputAngka("Masukkan nomor menu (0 = kembali): ", 0);
 
       if (id === 0) {
-        app.menuUtama();
+        lagi = "n";
       } else {
-        let item = app.cariMenu(id);
+        let item = menu.find((m) => m.id === id);
 
-        if (item === null) {
+        if (item === undefined) {
           console.log("Menu tidak ditemukan!");
-          app.pemesanan();
         } else {
-          rl.question("Jumlah " + item.nama + ": ", (inputJumlah) => {
-            let jumlah = Number(inputJumlah);
+          let jumlah = await app.inputAngka("Jumlah " + item.nama + ": ", 1);
+          let posisi = keranjang.findIndex((k) => k.id === id);
 
-            if (isNaN(jumlah) || jumlah < 1 || jumlah % 1 !== 0) {
-              console.log("Jumlah tidak valid!");
-              app.pemesanan();
-            } else {
-              let index = app.cariKeranjang(id);
+          if (posisi === -1) {
+            keranjang.push({
+              id: item.id,
+              nama: item.nama,
+              harga: item.harga,
+              jumlah: jumlah
+            });
+          } else {
+            keranjang[posisi].jumlah += jumlah;
+          }
 
-              if (index === -1) {
-                keranjang.push({
-                  id: item.id,
-                  nama: item.nama,
-                  harga: item.harga,
-                  jumlah: jumlah
-                });
-              } else {
-                keranjang[index].jumlah += jumlah;
-              }
-
-              console.log(jumlah + " x " + item.nama + " ditambahkan ke keranjang.");
-
-              rl.question("Tambah pesanan lagi? (y/n): ", (lagi) => {
-                if (lagi.toLowerCase() === "y") {
-                  app.pemesanan();
-                } else {
-                  app.menuUtama();
-                }
-              });
-            }
-          });
+          console.log(jumlah + " x " + item.nama + " ditambahkan ke keranjang.");
+          lagi = await app.tanya("Tambah pesanan lagi? (y/n): ");
+          lagi = lagi.toLowerCase();
         }
       }
-    });
+    } while (lagi === "y");
   },
 
-  // ---------- KERANJANG ----------
+  
   tampilKeranjang() {
     console.log("");
     app.garis();
@@ -225,119 +282,151 @@ let app = {
           app.rupiah(item.harga) + " = " + app.rupiah(subtotal)
         );
       });
+
+      let tagihan = app.hitungTagihan();
       app.garis();
-      console.log("TOTAL : " + app.rupiah(app.hitungTotal()));
+      console.log("Subtotal : " + app.rupiah(tagihan.subtotal));
+      if (tagihan.diskon > 0) {
+        console.log("Diskon   : -" + app.rupiah(tagihan.diskon));
+      } else {
+        console.log("Diskon   : belum ada (min. belanja " + app.rupiah(minimalDiskon) + ")");
+      }
+      console.log("TOTAL    : " + app.rupiah(tagihan.total));
     }
   },
 
-  menuKeranjang() {
-    app.tampilKeranjang();
+  async menuKeranjang() {
+    let pilihan;
 
-    if (keranjang.length === 0) {
-      app.menuUtama();
-    } else {
-      console.log("");
-      console.log("1. Hapus item");
-      console.log("2. Kosongkan keranjang");
-      console.log("0. Kembali");
+    do {
+      app.tampilKeranjang();
 
-      rl.question("Pilih: ", (pilihan) => {
-        if (pilihan === "1") {
-          rl.question("Nomor urut item yang dihapus: ", (inputNo) => {
-            let index = Number(inputNo) - 1;
+      if (keranjang.length === 0) {
+        pilihan = "0";
+      } else {
+        console.log("");
+        console.log("1. Hapus item");
+        console.log("2. Kosongkan keranjang");
+        console.log("0. Kembali");
+        pilihan = await app.tanya("Pilih: ");
 
-            if (isNaN(index) || index < 0 || index >= keranjang.length) {
+        switch (pilihan) {
+          case "1":
+            let nomor = await app.inputAngka("Nomor urut item yang dihapus: ", 1);
+            if (nomor > keranjang.length) {
               console.log("Nomor item tidak valid!");
             } else {
-              console.log(keranjang[index].nama + " dihapus dari keranjang.");
-              keranjang.splice(index, 1);
+              console.log(keranjang[nomor - 1].nama + " dihapus dari keranjang.");
+              keranjang.splice(nomor - 1, 1);
             }
-            app.menuKeranjang();
-          });
-        } else if (pilihan === "2") {
-          keranjang = [];
-          console.log("Keranjang dikosongkan.");
-          app.menuUtama();
-        } else {
-          app.menuUtama();
+            break;
+          case "2":
+            keranjang = [];
+            console.log("Keranjang dikosongkan.");
+            pilihan = "0";
+            break;
+          case "0":
+            break;
+          default:
+            console.log("Pilihan tidak valid!");
         }
-      });
-    }
+      }
+    } while (pilihan !== "0");
   },
 
-  // ---------- PEMBAYARAN ----------
-  pembayaran() {
+  
+  async pembayaran() {
     if (keranjang.length === 0) {
       console.log("Keranjang kosong, silakan pesan terlebih dahulu.");
-      app.menuUtama();
-    } else {
-      app.tampilKeranjang();
-      console.log("");
-      console.log("Metode Pembayaran:");
-      console.log("1. Tunai");
-      console.log("2. QRIS");
-      console.log("3. Debit");
-      console.log("0. Batal");
+      return;
+    }
 
-      rl.question("Pilih metode: ", (pilihan) => {
-        if (pilihan === "1") {
-          app.bayarTunai();
-        } else if (pilihan === "2") {
-          app.selesaikanPembayaran("QRIS", app.hitungTotal(), 0);
-        } else if (pilihan === "3") {
-          app.selesaikanPembayaran("Debit", app.hitungTotal(), 0);
-        } else if (pilihan === "0") {
-          app.menuUtama();
-        } else {
-          console.log("Metode tidak valid!");
-          app.pembayaran();
-        }
-      });
+    app.tampilKeranjang();
+    console.log("");
+    console.log("Metode Pembayaran:");
+    console.log("1. Tunai");
+    console.log("2. QRIS");
+    console.log("3. Debit");
+    console.log("0. Batal");
+
+    let pilihan = await app.tanya("Pilih metode: ");
+
+    switch (pilihan) {
+      case "1":
+        await app.bayarTunai();
+        break;
+      case "2":
+        await app.bayarNonTunai("QRIS");
+        break;
+      case "3":
+        await app.bayarNonTunai("Debit");
+        break;
+      case "0":
+        console.log("Pembayaran dibatalkan.");
+        break;
+      default:
+        console.log("Metode tidak valid!");
     }
   },
 
-  bayarTunai() {
-    let total = app.hitungTotal();
+  
+  async bayarTunai() {
+    let tagihan = app.hitungTagihan();
+    let uang;
 
-    rl.question("Masukkan uang pembayaran: ", (inputUang) => {
-      let uang = Number(inputUang);
+    do {
+      uang = await app.inputAngka("Masukkan uang pembayaran (0 = batal): ", 0);
 
-      if (isNaN(uang) || uang < total) {
-        console.log("Uang tidak cukup atau tidak valid! Total: " + app.rupiah(total));
-        app.pembayaran();
-      } else {
-        app.selesaikanPembayaran("Tunai", uang, uang - total);
+      if (uang !== 0 && uang < tagihan.total) {
+        console.log("Uang kurang! Total: " + app.rupiah(tagihan.total));
       }
-    });
+    } while (uang !== 0 && uang < tagihan.total);
+
+    if (uang === 0) {
+      console.log("Pembayaran dibatalkan.");
+    } else {
+      await app.selesaikanPembayaran("Tunai", uang, uang - tagihan.total);
+    }
   },
 
-  selesaikanPembayaran(metode, bayar, kembalian) {
-    let total = app.hitungTotal();
-    let jumlahItem = 0;
-    let daftarItem = [];
+  async bayarNonTunai(metode) {
+    let tagihan = app.hitungTagihan();
+    console.log("Menghubungkan ke " + metode + "...");
+    await app.tunggu(1000);
+    await app.selesaikanPembayaran(metode, tagihan.total, 0);
+  },
+
+  async selesaikanPembayaran(metode, bayar, kembalian) {
+    let tagihan = app.hitungTagihan();
+
+    console.log("Memproses pembayaran...");
+    await app.tunggu(1000);
+
+    
+    let daftarItem = keranjang.map((item) => ({
+      nama: item.nama,
+      harga: item.harga,
+      jumlah: item.jumlah
+    }));
+    let jumlahItem = keranjang.reduce((hasil, item) => hasil + item.jumlah, 0);
 
     keranjang.forEach((item) => {
-      jumlahItem += item.jumlah;
-      let dataMenu = app.cariMenu(item.id);
+      let dataMenu = menu.find((m) => m.id === item.id);
       dataMenu.terjual += item.jumlah;
-
-      // simpan salinan item untuk histori
-      daftarItem.push({
-        nama: item.nama,
-        harga: item.harga,
-        jumlah: item.jumlah
-      });
     });
 
-    dashboard.totalTransaksi += 1;
-    dashboard.totalPendapatan += total;
+    dashboard.totalTransaksi++;
+    dashboard.totalPendapatan += tagihan.total;
     dashboard.totalItemTerjual += jumlahItem;
+    dashboard.totalDiskon += tagihan.diskon;
 
     let transaksi = {
       kode: "TRX-" + dashboard.totalTransaksi,
       metode: metode,
       jumlahItem: jumlahItem,
-      total: total,
+      subtotal: tagihan.subtotal,
+      diskon: tagihan.diskon,
+      total: tagihan.total,
       bayar: bayar,
       kembalian: kembalian,
       items: daftarItem
@@ -350,17 +439,18 @@ let app = {
     app.garis();
     console.log("Kode      : " + transaksi.kode);
     console.log("Metode    : " + metode);
-    console.log("Total     : " + app.rupiah(total));
+    console.log("Subtotal  : " + app.rupiah(transaksi.subtotal));
+    console.log("Diskon    : " + app.rupiah(transaksi.diskon));
+    console.log("Total     : " + app.rupiah(transaksi.total));
     if (metode === "Tunai") {
       console.log("Kembalian : " + app.rupiah(kembalian));
     }
     console.log("Terima kasih sudah makan di Gacoan!");
 
     keranjang = [];
-    app.menuUtama();
   },
 
-  // ---------- HISTORI TRANSAKSI ----------
+  
   tampilHistori() {
     console.log("");
     app.garis();
@@ -398,36 +488,35 @@ let app = {
 
     app.garis();
     console.log("Metode    : " + trx.metode);
+    console.log("Subtotal  : " + app.rupiah(trx.subtotal));
+    console.log("Diskon    : " + app.rupiah(trx.diskon));
     console.log("Total     : " + app.rupiah(trx.total));
     console.log("Bayar     : " + app.rupiah(trx.bayar));
     console.log("Kembalian : " + app.rupiah(trx.kembalian));
   },
 
-  menuHistori() {
-    app.tampilHistori();
+  async menuHistori() {
+    let nomor;
 
-    if (dashboard.riwayat.length === 0) {
-      app.menuUtama();
-    } else {
-      console.log("");
-      rl.question("Nomor transaksi untuk lihat detail (0 = kembali): ", (input) => {
-        let nomor = Number(input);
+    do {
+      app.tampilHistori();
 
-        if (nomor === 0) {
-          app.menuUtama();
-        } else if (isNaN(nomor) || nomor < 1 || nomor > dashboard.riwayat.length) {
+      if (dashboard.riwayat.length === 0) {
+        nomor = 0;
+      } else {
+        console.log("");
+        nomor = await app.inputAngka("Nomor transaksi untuk lihat detail (0 = kembali): ", 0);
+
+        if (nomor > dashboard.riwayat.length) {
           console.log("Nomor transaksi tidak valid!");
-          app.menuHistori();
-        } else {
+        } else if (nomor !== 0) {
           app.detailTransaksi(dashboard.riwayat[nomor - 1]);
-          rl.question("Tekan Enter untuk kembali...", () => {
-            app.menuHistori();
-          });
+          await app.tanya("Tekan Enter untuk kembali...");
         }
-      });
-    }
+      }
+    } while (nomor !== 0);
   }
 };
 
 // ===================== MULAI =====================
-app.menuUtama();
+app.jalankan();
