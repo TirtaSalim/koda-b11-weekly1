@@ -4,6 +4,39 @@ const rl = readline.createInterface({
   output: process.stdout
 });
 
+
+function isPlainObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function validasiTransaksi(transaksi) {
+  if (!isPlainObject(transaksi)) {
+    return false;
+  }
+  const { kode, total, items } = transaksi;
+  return (
+    typeof kode === "string" &&
+    kode.trim().length > 0 &&
+    typeof total === "number" &&
+    Number.isFinite(total) &&
+    Array.isArray(items)
+  );
+}
+
+function prosesAsyncDenganCallback(data, delayMs, callback) {
+  if (typeof callback !== "function") {
+    return;
+  }
+  if (!validasiTransaksi(data)) {
+    callback(new Error("Data transaksi tidak valid pada callback async."), null);
+    return;
+  }
+  setTimeout(() => {
+    const salinan = { ...data, terverifikasi: true };
+    callback(null, salinan);
+  }, delayMs);
+}
+
 // ===================== DATA =====================
 let menu = [
   // Makanan
@@ -35,15 +68,35 @@ let dashboard = {
   totalPendapatan: 0,
   totalItemTerjual: 0,
   totalDiskon: 0,
-  riwayat: []
+  riwayat: [],
+  tambahHistoriOrder(transaksi) {
+    return new Promise((resolve, reject) => {
+      if (!(transaksi instanceof Error) && validasiTransaksi(transaksi)) {
+        this.riwayat = [...this.riwayat, { ...transaksi }];
+        resolve(transaksi);
+      } else {
+        reject(new Error("Data transaksi tidak valid."));
+      }
+    });
+  },
+  verifikasiOrderCallback(transaksi, delayMs) {
+    return new Promise((resolve, reject) => {
+      prosesAsyncDenganCallback(transaksi, delayMs, (err, hasil) => {
+        if (err) {
+          reject(err);
+        } else {
+          resolve(hasil);
+        }
+      });
+    });
+  }
 };
 
 let minimalDiskon = 50000;
 let persenDiskon = 10;
 
-// ===================== APLIKASI =====================
 let app = {
-  // ---------- UTILITAS ----------
+
   garis() {
     console.log("=".repeat(46));
   },
@@ -52,7 +105,6 @@ let app = {
     return "Rp " + angka.toLocaleString("id-ID");
   },
 
-  
   tanya(pertanyaan) {
     return new Promise((resolve) => {
       rl.question(pertanyaan, (jawaban) => {
@@ -61,13 +113,11 @@ let app = {
     });
   },
 
-
   tunggu(ms) {
     return new Promise((resolve) => {
       setTimeout(resolve, ms);
     });
   },
-
 
   async inputAngka(pertanyaan, min) {
     let angka;
@@ -86,7 +136,6 @@ let app = {
     return angka;
   },
 
-  
   hitungSubtotal() {
     return keranjang.reduce((total, item) => total + item.harga * item.jumlah, 0);
   },
@@ -97,13 +146,13 @@ let app = {
 
     if (subtotal >= minimalDiskon) {
       diskon = subtotal;
-      diskon *= persenDiskon;      
-      diskon /= 100;               
+      diskon *= persenDiskon;
+      diskon /= 100;
       diskon = Math.round(diskon);
 
       let sisa = diskon;
-      sisa %= 100;                 
-      diskon -= sisa;              
+      sisa %= 100;
+      diskon -= sisa;
     }
 
     let total = subtotal;
@@ -112,7 +161,7 @@ let app = {
     return { subtotal: subtotal, diskon: diskon, total: total };
   },
 
-  // ---------- MENU UTAMA (DO WHILE + SWITCH CASE) ----------
+  
   tampilMenuUtama() {
     console.log("");
     app.garis();
@@ -165,7 +214,6 @@ let app = {
     rl.close();
   },
 
-  
   tampilDashboard() {
     console.log("");
     app.garis();
@@ -179,13 +227,14 @@ let app = {
     console.log("");
     console.log("Pendapatan per metode:");
     let daftarMetode = ["Tunai", "QRIS", "Debit"];
-    daftarMetode.forEach((metode) => {
+    for (let i = 0; i < daftarMetode.length; i++) {
+      let metode = daftarMetode[i];
       let daftar = dashboard.riwayat.filter((trx) => trx.metode === metode);
       let jumlah = daftar.reduce((hasil, trx) => hasil + trx.total, 0);
       console.log(
         metode.padEnd(6, " ") + ": " + daftar.length + " transaksi | " + app.rupiah(jumlah)
       );
-    });
+    }
 
     console.log("");
     let terlaris = menu
@@ -203,7 +252,6 @@ let app = {
     }
   },
 
-  
   tampilMenu() {
     console.log("");
     app.garis();
@@ -225,7 +273,6 @@ let app = {
     });
   },
 
-  
   async pemesanan() {
     let lagi = "y";
 
@@ -247,12 +294,15 @@ let app = {
           let posisi = keranjang.findIndex((k) => k.id === id);
 
           if (posisi === -1) {
-            keranjang.push({
-              id: item.id,
-              nama: item.nama,
-              harga: item.harga,
-              jumlah: jumlah
-            });
+            keranjang = [
+              ...keranjang,
+              {
+                id: item.id,
+                nama: item.nama,
+                harga: item.harga,
+                jumlah: jumlah
+              }
+            ];
           } else {
             keranjang[posisi].jumlah += jumlah;
           }
@@ -265,7 +315,6 @@ let app = {
     } while (lagi === "y");
   },
 
-  
   tampilKeranjang() {
     console.log("");
     app.garis();
@@ -284,14 +333,15 @@ let app = {
       });
 
       let tagihan = app.hitungTagihan();
+      let { subtotal, diskon, total } = tagihan;
       app.garis();
-      console.log("Subtotal : " + app.rupiah(tagihan.subtotal));
-      if (tagihan.diskon > 0) {
-        console.log("Diskon   : -" + app.rupiah(tagihan.diskon));
+      console.log("Subtotal : " + app.rupiah(subtotal));
+      if (diskon > 0) {
+        console.log("Diskon   : -" + app.rupiah(diskon));
       } else {
         console.log("Diskon   : belum ada (min. belanja " + app.rupiah(minimalDiskon) + ")");
       }
-      console.log("TOTAL    : " + app.rupiah(tagihan.total));
+      console.log("TOTAL    : " + app.rupiah(total));
     }
   },
 
@@ -334,7 +384,6 @@ let app = {
     } while (pilihan !== "0");
   },
 
-  
   async pembayaran() {
     if (keranjang.length === 0) {
       console.log("Keranjang kosong, silakan pesan terlebih dahulu.");
@@ -369,7 +418,6 @@ let app = {
     }
   },
 
-  
   async bayarTunai() {
     let tagihan = app.hitungTagihan();
     let uang;
@@ -402,7 +450,6 @@ let app = {
     console.log("Memproses pembayaran...");
     await app.tunggu(1000);
 
-    
     let daftarItem = keranjang.map((item) => ({
       nama: item.nama,
       harga: item.harga,
@@ -431,17 +478,31 @@ let app = {
       kembalian: kembalian,
       items: daftarItem
     };
-    dashboard.riwayat.push(transaksi);
+
+    try {
+      let transaksiTerverifikasi = await dashboard.verifikasiOrderCallback(transaksi, 300);
+      await dashboard.tambahHistoriOrder(transaksiTerverifikasi)
+        .then((hasil) => {
+          console.log("Histori tersimpan: " + hasil.kode);
+        })
+        .catch((err) => {
+          console.log("Gagal menyimpan histori: " + err.message);
+        });
+    } catch (error) {
+      console.log("Terjadi kesalahan saat memproses order: " + error.message);
+    }
+
+    let { kode, subtotal, diskon, total } = transaksi;
 
     console.log("");
     app.garis();
     console.log("            PEMBAYARAN BERHASIL");
     app.garis();
-    console.log("Kode      : " + transaksi.kode);
+    console.log("Kode      : " + kode);
     console.log("Metode    : " + metode);
-    console.log("Subtotal  : " + app.rupiah(transaksi.subtotal));
-    console.log("Diskon    : " + app.rupiah(transaksi.diskon));
-    console.log("Total     : " + app.rupiah(transaksi.total));
+    console.log("Subtotal  : " + app.rupiah(subtotal));
+    console.log("Diskon    : " + app.rupiah(diskon));
+    console.log("Total     : " + app.rupiah(total));
     if (metode === "Tunai") {
       console.log("Kembalian : " + app.rupiah(kembalian));
     }
@@ -450,7 +511,6 @@ let app = {
     keranjang = [];
   },
 
-  
   tampilHistori() {
     console.log("");
     app.garis();
@@ -518,5 +578,5 @@ let app = {
   }
 };
 
-// ===================== MULAI =====================
+
 app.jalankan();
