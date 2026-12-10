@@ -37,6 +37,37 @@ function prosesAsyncDenganCallback(data, delayMs, callback) {
   }, delayMs);
 }
 
+async function kirimOrderKeAPI(transaksi) {
+  const endpoint = "https://jsonplaceholder.typicode.com/posts";
+
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(transaksi)
+    });
+
+    if (!response.ok) {
+      throw new Error("HTTP status " + response.status);
+    }
+
+    const dataServer = await response.json();
+    return {
+      ...transaksi,
+      statusSinkron: "BERHASIL_API",
+      idServer: dataServer.id ?? null
+    };
+  } catch (err) {
+    return {
+      ...transaksi,
+      statusSinkron: "FALLBACK_LOKAL",
+      alasanFallback: err.message
+    };
+  }
+}
+
 // ===================== DATA =====================
 let menu = [
   // Makanan
@@ -69,6 +100,9 @@ let dashboard = {
   totalItemTerjual: 0,
   totalDiskon: 0,
   riwayat: [],
+  sinkronisasiOrderAPI(transaksi) {
+    return kirimOrderKeAPI(transaksi);
+  },
   tambahHistoriOrder(transaksi) {
     return new Promise((resolve, reject) => {
       if (!(transaksi instanceof Error) && validasiTransaksi(transaksi)) {
@@ -480,7 +514,10 @@ let app = {
     };
 
     try {
-      let transaksiTerverifikasi = await dashboard.verifikasiOrderCallback(transaksi, 300);
+      let transaksiSetelahFetch = await dashboard.sinkronisasiOrderAPI(transaksi);
+      console.log("Status API : " + transaksiSetelahFetch.statusSinkron);
+
+      let transaksiTerverifikasi = await dashboard.verifikasiOrderCallback(transaksiSetelahFetch, 300);
       await dashboard.tambahHistoriOrder(transaksiTerverifikasi)
         .then((hasil) => {
           console.log("Histori tersimpan: " + hasil.kode);
