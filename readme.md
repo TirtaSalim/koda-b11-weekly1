@@ -14,7 +14,8 @@ Aplikasi kasir dan pemesanan berbasis terminal (CLI) menggunakan Node.js (`readl
 - **Histori Transaksi:** Menampilkan daftar transaksi yang tercatat dan melihat rincian item serta pembayaran tiap transaksi (`menuHistori()` & `detailTransaksi()`).
 
 ## Cara Menjalankan
-Pastikan Node.js terpasang, lalu jalankan file utama program dari terminal (sesuaikan nama file di repositori `weekly1`, misalnya `index.js`):
+
+Pastikan Node.js sudah terpasang di komputermu. Buka terminal di folder proyek `weekly1`, lalu jalankan:
 
 ```bash
 node index.js
