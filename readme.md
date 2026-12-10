@@ -1,7 +1,6 @@
 ## Flowchart restoran gacoan ##
 
 ```mermaid
-
 flowchart TD
     A["Mulai: app.jalankan()"] --> B["Tampilkan Menu Utama & baca pilihan"]
     B --> C{"pilihan"}
