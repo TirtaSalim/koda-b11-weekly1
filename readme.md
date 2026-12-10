@@ -18,7 +18,7 @@ Pastikan Node.js terpasang, lalu jalankan file utama program dari terminal (sesu
 
 ```bash
 node index.js
-
+```
 
 ```mermaid
 flowchart TD
