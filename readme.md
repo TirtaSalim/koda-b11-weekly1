@@ -1,3 +1,25 @@
+# Restoran Gacoan CLI (weekly1)
+
+Aplikasi kasir dan pemesanan berbasis terminal (CLI) menggunakan Node.js (`readline`) yang mencakup daftar menu, keranjang belanja, perhitungan diskon otomatis, metode pembayaran (`Tunai`, `QRIS`, `Debit`), dashboard rekap, histori transaksi, serta pemrosesan asynchronous (`fetch` POST, callback via `setTimeout`, dan `Promise`).
+
+## Fitur Utama
+- **Menu Utama Interaktif:** Navigasi CLI melalui pilihan `1`–`6` dan `0` untuk keluar (`app.jalankan()`).
+- **Dashboard:** Menampilkan total transaksi, total item terjual, total diskon, total pendapatan, rincian per metode pembayaran (`Tunai`, `QRIS`, `Debit`), dan Top 3 menu terlaris (`tampilDashboard()`).
+- **Daftar Menu & Pemesanan:** Menampilkan 15 menu (`Makanan`, `Dimsum`, `Minuman`), validasi input angka bulat (`inputAngka`), serta penambahan atau penambahan jumlah item ke `keranjang` (`pemesanan()`).
+- **Keranjang Pemesanan:** Menampilkan isi keranjang, subtotal, diskon 10% (pembulatan ke bawah ke kelipatan Rp 100 untuk subtotal minimal `Rp 50.000`), total bayar, hapus item, atau kosongkan keranjang (`menuKeranjang()`).
+- **Pembayaran & Pemrosesan Async:**
+  - Mendukung **Tunai** (validasi uang bayar minimal sama dengan total atau `0` untuk batal) serta **QRIS** / **Debit** (jeda simulasi `1000ms`).
+  - Mengirim data transaksi (`POST`) ke `https://jsonplaceholder.typicode.com/posts` (`kirimOrderKeAPI` / `sinkronisasiOrderAPI`) dengan fallback `FALLBACK_LOKAL` jika gagal.
+  - Memvalidasi transaksi dan memprosesnya melalui callback berjeda `300ms` (`prosesAsyncDenganCallback` / `verifikasiOrderCallback`), menyimpannya ke `dashboard.riwayat` via `Promise` (`tambahHistoriOrder`), lalu memperbarui statistik dashboard & `menu[].terjual` (`catatTransaksiSelesai`) sebelum mencetak struk dan mengosongkan `keranjang`.
+- **Histori Transaksi:** Menampilkan daftar transaksi yang tercatat dan melihat rincian item serta pembayaran tiap transaksi (`menuHistori()` & `detailTransaksi()`).
+
+## Cara Menjalankan
+Pastikan Node.js terpasang, lalu jalankan file utama program dari terminal (sesuaikan nama file di repositori `weekly1`, misalnya `index.js`):
+
+```bash
+node index.js
+
+
 ```mermaid
 flowchart TD
     A["Mulai: app.jalankan()"] --> B["Tampilkan Menu Utama & baca pilihan"]
