@@ -15,11 +15,9 @@ Aplikasi kasir dan pemesanan berbasis terminal (CLI) menggunakan Node.js (`readl
 
 ## Cara Menjalankan
 
-Pastikan Node.js sudah terpasang di komputermu. Buka terminal di folder proyek `weekly1`, lalu jalankan:
+Pastikan Node.js sudah terpasang di komputermu. Buka terminal di folder proyek `weekly1`, lalu jalankan: node index.js
 
-```bash
-node index.js
-```
+
 
 ```mermaid
 flowchart TD
